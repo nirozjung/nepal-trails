@@ -1,0 +1,10 @@
+# Master changelog. Liquibase runs the included files in order and records each changeset in the
+# DATABASECHANGELOG table. To change the schema, add a new file (e.g. changes/003-....sql) and
+# include it below. Never edit a changeset that has already been applied.
+databaseChangeLog:
+  - include:
+      file: changes/001-init-schema.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-sample-trails.sql
+      relativeToChangelogFile: true

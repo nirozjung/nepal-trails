@@ -1,0 +1,67 @@
+name: nepal-trails
+
+# Local development stack: PostGIS + Keycloak (+ the Spring Boot service).
+#
+#   docker compose up -d postgres keycloak   # infra only; run the service from your IDE / mvn
+#   docker compose up -d --build             # everything, including nepal-trail-service
+#
+# Dev credentials below are for local use only. Change them for any shared environment.
+
+services:
+  postgres:
+    image: postgis/postgis:18-3.6
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: nepaltrails
+      POSTGRES_USER: nepaltrails
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nepaltrails}
+    ports:
+      - "5432:5432"
+    volumes:
+      # PostgreSQL 18+ images keep data under /var/lib/postgresql (versioned subfolder inside).
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/init-keycloak-db.sql:/docker-entrypoint-initdb.d/10-init-keycloak-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nepaltrails -d nepaltrails"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      - ./infra/keycloak/nepal-trails-realm.json:/opt/keycloak/data/import/nepal-trails-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  trail-service:
+    build: ./nepal-trail-service
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/nepaltrails
+      DB_USER: nepaltrails
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-nepaltrails}
+      # Keys are fetched lazily from Keycloak on the first authenticated request.
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/nepal-trails/protocol/openid-connect/certs
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:8081,http://localhost:19006
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+volumes:
+  pgdata:

@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: nepal-trail-service
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nepaltrails}
+    username: ${DB_USER:nepaltrails}
+    password: ${DB_PASSWORD:nepaltrails}
+
+  liquibase:
+    # The DB user must be allowed to CREATE EXTENSION postgis (true for the dev container).
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    # "sample" loads the demo trails. In production set LIQUIBASE_CONTEXTS=prod to skip them.
+    contexts: ${LIQUIBASE_CONTEXTS:sample}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Only the signing keys are needed. Using the key URI (not issuer-uri) avoids the
+          # classic dev problem where Keycloak's issuer differs between "localhost" and a LAN IP.
+          # For production also set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI
+          # so the "iss" claim is validated against your public Keycloak URL.
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8180/realms/nepal-trails/protocol/openid-connect/certs}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  cors:
+    # Only matters for browsers (Expo web). Native apps ignore CORS.
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:8081,http://localhost:19006}
